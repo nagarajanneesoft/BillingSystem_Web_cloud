@@ -49,7 +49,7 @@ export async function initDatabase(config: DbConfig = configFromEnv()): Promise<
 
   pool = mysql.createPool({
     ...config,
-    connectionLimit: 10,
+    connectionLimit: Number(process.env.MYSQL_POOL_LIMIT ?? 10), // use 2 on Vercel
     decimalNumbers: true,
     dateStrings: true,
   })

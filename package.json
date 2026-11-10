@@ -17,8 +17,9 @@
     "build:web": "npm run typecheck && vite build --config vite.web.config.ts && vite build --config vite.server.config.ts",
     "web": "npm run build:web && node dist-server/web-server.js",
     "test:web": "npm run build:web && playwright test tests/e2e/web.spec.ts",
-    "build:vercel": "vite build --config vite.web.config.ts",
-    "start": "node dist-server/web-server.js"
+    "build:vercel": "vite build --config vite.web.config.ts && npm run build:api",
+    "start": "node dist-server/web-server.js",
+    "build:api": "vite build --config vite.api.config.ts"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

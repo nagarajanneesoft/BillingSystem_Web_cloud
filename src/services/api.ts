@@ -29,7 +29,7 @@ export async function invoke<C extends Channel>(channel: C, payload?: IpcRequest
   const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
   if (!contentType.includes('application/json')) {
     if (response.status === 404) {
-      throw new ApiError('API server not found. Locally run `npm run web`; on Vercel check the /api rewrite in vercel.json points to your backend URL.')
+      throw new ApiError('API server not found. Locally run `npm run web`; on Vercel make sure api/invoke.js was committed and deployed.')
     }
     throw new ApiError(`Local web server returned an invalid response (${response.status})`)
   }
