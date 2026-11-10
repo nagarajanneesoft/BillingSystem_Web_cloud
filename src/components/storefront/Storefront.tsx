@@ -26,6 +26,7 @@ export function Storefront({ onStaffLogin }: { onStaffLogin: () => void }) {
   const [authOpen, setAuthOpen] = useState(false)
   const [authMode, setAuthMode] = useState<'login' | 'register'>('register')
   const [showOrders, setShowOrders] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   async function loadProducts() {
     setLoading(true)
@@ -113,14 +114,23 @@ export function Storefront({ onStaffLogin }: { onStaffLogin: () => void }) {
       <header className="store-nav">
         <a className="store-brand" href="#top"><span className="store-brand-mark">🥐</span><span>{import.meta.env.VITE_SHOP_NAME ?? 'The Daily Crumb'}<small>BAKED WITH LOVE</small></span></a>
         <nav className="store-links"><a href="#menu" onClick={() => setShowOrders(false)}>Our menu</a><a href="#story">Our bakery</a></nav>
-        <div className="store-nav-actions">
-          {!showOrders && <button className="store-basket-link" onClick={() => document.getElementById('cart')?.scrollIntoView({ behavior: 'smooth' })}>Basket <span>{itemCount}</span></button>}
+        <button
+          className="store-menu-toggle"
+          type="button"
+          aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+          aria-expanded={mobileMenuOpen}
+          onClick={() => setMobileMenuOpen((open) => !open)}
+        >
+          <span aria-hidden="true">{mobileMenuOpen ? '\u00d7' : '\u2630'}</span>
+        </button>
+        <div className={`store-nav-actions ${mobileMenuOpen ? 'mobile-open' : ''}`}>
+          {!showOrders && <button className="store-basket-link" onClick={() => { setMobileMenuOpen(false); document.getElementById('cart')?.scrollIntoView({ behavior: 'smooth' }) }}>Basket <span>{itemCount}</span></button>}
           {customer ? <>
-            <button className="store-account-button" onClick={() => setShowOrders(true)}>{customer.fullName}</button>
-            <button className="store-staff-link" onClick={() => setShowOrders(true)}>My orders</button>
-            <button className="store-staff-link" onClick={() => void signOutCustomer()}>Sign out</button>
-          </> : <button className="store-staff-link" onClick={() => { setAuthMode('register'); setAuthOpen(true) }}>Sign in / Create account</button>}
-          <button className="store-staff-link" onClick={onStaffLogin}>Staff sign in</button>
+            <button className="store-account-button" onClick={() => { setShowOrders(true); setMobileMenuOpen(false) }}>{customer.fullName}</button>
+            <button className="store-staff-link" onClick={() => { setShowOrders(true); setMobileMenuOpen(false) }}>My orders</button>
+            <button className="store-staff-link" onClick={() => { setMobileMenuOpen(false); void signOutCustomer() }}>Sign out</button>
+          </> : <button className="store-staff-link" onClick={() => { setAuthMode('register'); setAuthOpen(true); setMobileMenuOpen(false) }}>Sign in / Create account</button>}
+          <button className="store-staff-link" onClick={() => { setMobileMenuOpen(false); onStaffLogin() }}>Staff sign in</button>
         </div>
       </header>
 
