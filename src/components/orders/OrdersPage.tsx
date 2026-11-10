@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ORDER_STATUSES, type OrderStatus, type StoreOrder } from '../../types'
-import { ordersDb } from '../../services/database'
+import { ORDER_STATUSES, type DashboardStats, type OrderStatus, type StoreOrder } from '../../types'
+import { dashboardDb, ordersDb } from '../../services/database'
 import { formatCurrency, formatDateTime } from '../../utils/helpers'
 import { validateOrderStatus } from '../../utils/validators'
 
@@ -13,6 +13,7 @@ const statusLabels: Record<OrderStatus, string> = {
 
 export function OrdersPage() {
   const [orders, setOrders] = useState<StoreOrder[]>([])
+  const [salesStats, setSalesStats] = useState<DashboardStats | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState<number | null>(null)
@@ -24,6 +25,9 @@ export function OrdersPage() {
       .then(setOrders)
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false))
+    dashboardDb.stats()
+      .then(setSalesStats)
+      .catch((err: Error) => setError(err.message))
   }, [])
 
   useEffect(load, [load])
@@ -51,6 +55,20 @@ export function OrdersPage() {
       <div className="orders-heading">
         <div><span className="store-eyebrow">CUSTOMER ORDERS</span><h1>Online orders</h1><p className="muted">Accept new orders and manually update delivery progress.</p></div>
         <button className="btn ghost" onClick={load} disabled={loading}>↻ Refresh</button>
+      </div>
+      <div className="stat-row">
+        <div className="card stat">
+          <span className="muted">Today's sales</span>
+          <strong>{salesStats ? formatCurrency(salesStats.todaySales) : '\u2014'}</strong>
+        </div>
+        <div className="card stat">
+          <span className="muted">Bills today</span>
+          <strong>{salesStats?.todayBills ?? '\u2014'}</strong>
+        </div>
+        <div className="card stat">
+          <span className="muted">This month</span>
+          <strong>{salesStats ? formatCurrency(salesStats.monthSales) : '\u2014'}</strong>
+        </div>
       </div>
       <div className="order-stats">
         <div className="card"><span>Awaiting acceptance</span><strong>{pendingCount}</strong></div>

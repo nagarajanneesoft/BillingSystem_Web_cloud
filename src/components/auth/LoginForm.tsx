@@ -27,15 +27,17 @@ export function LoginForm({ onLogin, onBack }: { onLogin: (user: User) => void; 
   return (
     <div className="login-page">
       <form className="card login-card" onSubmit={submit}>
-        <h1>🍞 {import.meta.env.VITE_SHOP_NAME ?? 'Bakery Billing'}</h1>
-        <p className="muted">Sign in to start billing</p>
+        <div className="login-brand-mark" aria-hidden="true">{String.fromCodePoint(0x1f950)}</div>
+        <span className="store-eyebrow">BAKERY TEAM</span>
+        <h1>{import.meta.env.VITE_SHOP_NAME ?? 'The Daily Crumb'}</h1>
+        <p className="login-intro">Welcome back. Sign in to manage your bakery.</p>
         <label>
           Username
-          <input autoFocus value={username} onChange={(e) => setUsername(e.target.value)} />
+          <input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
         </label>
         <label>
           Password
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         {error && <div className="alert">{error}</div>}
         <button className="btn primary" disabled={busy}>

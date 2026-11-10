@@ -104,7 +104,8 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color:
 .table tr.inactive { opacity: 0.5; }
 .row-actions { white-space: nowrap; text-align: right; }
 .bill-history { display: grid; gap: 16px; }
-.bill-history-table-wrap { overflow-x: auto; }
+.bill-history-table-wrap { height: 420px; min-height: 220px; max-height: 60vh; overflow: auto; overscroll-behavior: contain; }
+.bill-history-table-wrap .table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
 .bill-history-table-wrap .table { min-width: 700px; }
 .bill-history-table-wrap [aria-label="Online order history"] { min-width: 1100px; }
 
@@ -287,3 +288,81 @@ textarea:focus { outline: 2px solid var(--primary-soft); border-color: var(--pri
   .store-nav-actions.mobile-open .store-basket-link { display: flex; align-items: center; justify-content: space-between; border-radius: 8px; }
   .store-nav-actions.mobile-open .store-account-button { display: block; max-width: none; border: 0; border-radius: 0; background: transparent; text-align: left; }
 }
+
+.store-profile { position: relative; }
+.store-profile-trigger { display: inline-flex; align-items: center; gap: 9px; padding: 7px 11px 7px 7px; border: 1px solid #e8ded2; border-radius: 999px; background: #fffaf5; color: #69472f; cursor: pointer; font: 600 13px 'Segoe UI', sans-serif; }
+.store-profile-avatar { display: grid; flex: 0 0 32px; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #f0dfcf; color: #8e512f; font-size: 15px; }
+.store-profile-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.store-profile-chevron { width: 8px; height: 8px; margin: -4px 2px 0 0; border-right: 1.5px solid #96765d; border-bottom: 1.5px solid #96765d; transform: rotate(45deg); }
+.store-profile-dropdown { position: absolute; top: calc(100% + 10px); right: 0; z-index: 30; width: 250px; padding: 8px; border: 1px solid #eee5db; border-radius: 12px; background: #fffdfa; box-shadow: 0 12px 30px rgba(48, 30, 18, .16); font: 13px 'Segoe UI', sans-serif; }
+.store-profile-details { display: flex; flex-direction: column; gap: 4px; padding: 10px 11px 12px; border-bottom: 1px solid #eee5db; }
+.store-profile-details strong { color: #493426; font-size: 14px; }
+.store-profile-details span { color: #897968; font-size: 12px; }
+.store-profile-link { display: flex; width: 100%; justify-content: space-between; align-items: center; min-height: 40px; padding: 9px 11px; border: 0; border-radius: 7px; background: transparent; color: #604832; cursor: pointer; font: inherit; text-align: left; }
+.store-profile-link:hover { background: #f8f1e8; }
+.store-profile-link span { color: #9a8069; font-size: 11px; }
+.store-customer-login { border-radius: 8px; background: #a95f36; color: #fff; }
+.store-admin-login { padding-right: 4px; padding-left: 4px; white-space: nowrap; }
+@media (max-width: 680px) {
+  .store-nav-actions.mobile-open .store-profile { width: 100%; }
+  .store-nav-actions.mobile-open .store-profile-trigger { width: 100%; justify-content: flex-start; min-height: 48px; border: 0; border-radius: 0; background: transparent; text-align: left; }
+  .store-nav-actions.mobile-open .store-profile-name { max-width: none; flex: 1; }
+  .store-nav-actions.mobile-open .store-profile-dropdown { position: static; width: 100%; padding: 4px 8px 8px; border: 0; border-top: 1px solid #f0e8df; border-radius: 0; box-shadow: none; }
+  .store-nav-actions.mobile-open .store-admin-login { border-top: 1px solid #eee5db; }
+}
+
+/* Admin workspace mobile layout */
+@media (max-width: 760px) {
+  .bill-history-table-wrap { height: min(55vh, 420px); min-height: 200px; }
+  .shell { display: flex; flex-direction: column; height: auto; min-height: 100vh; }
+  .sidebar { position: sticky; top: 0; z-index: 15; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 10px 12px 8px; box-shadow: 0 3px 12px rgba(48, 30, 18, .16); }
+  .brand { min-width: 0; overflow: hidden; padding: 4px 0; text-overflow: ellipsis; white-space: nowrap; }
+  .sidebar nav { grid-column: 1 / -1; grid-row: 2; flex-direction: row; gap: 6px; min-width: 0; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+  .nav-item { flex: 0 0 auto; padding: 9px 11px; white-space: nowrap; }
+  .sidebar-footer { grid-column: 2; grid-row: 1; align-items: center; flex-direction: row; gap: 8px; padding: 0; border: 0; }
+  .who { max-width: 105px; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .who small { font-size: 10px; }
+  .sidebar-footer .btn { padding: 7px 10px; font-size: 12px; white-space: nowrap; }
+  .content { min-width: 0; overflow: visible; padding: 14px; }
+  .billing, .two-col { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .bill-panel { position: static; }
+  .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .dashboard .two-col { grid-template-columns: minmax(0, 1fr); }
+  .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters { flex-wrap: wrap; }
+  .filters input[type='date'] { flex: 1 1 135px; width: auto; min-width: 0; }
+  .filters .search-input { flex: 1 1 100%; max-width: 100%; }
+  .row { align-items: flex-start; flex-wrap: wrap; }
+  .row .search-input { flex: 1 1 100%; max-width: 100%; }
+  .content .table { display: block; max-width: 100%; overflow-x: auto; white-space: nowrap; }
+  .order-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .orders-heading { flex-wrap: wrap; }
+}
+@media (max-width: 440px) {
+  .sidebar { gap: 6px 8px; padding: 8px; }
+  .brand { font-size: 14px; }
+  .who { max-width: 74px; font-size: 11px; }
+  .sidebar-footer { gap: 5px; }
+  .sidebar-footer .btn { padding: 7px; font-size: 11px; }
+  .nav-item { padding: 8px 9px; font-size: 12px; }
+  .content { padding: 10px; }
+  .content .card { padding: 13px; }
+  .stat-row { grid-template-columns: 1fr; }
+  .order-stats { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: 1fr; }
+  .actions { flex-wrap: wrap; }
+  .actions .btn { flex: 1 1 auto; }
+}
+/* Bakery-themed staff sign-in */
+.login-page { position: relative; min-height: 100vh; height: auto; overflow: hidden; padding: 28px 18px; background: radial-gradient(ellipse at 12% 18%, #f5e8d9 0, transparent 34%), radial-gradient(ellipse at 88% 82%, #f2e3d3 0, transparent 35%), #fcfaf6; }
+.login-card { position: relative; z-index: 1; width: min(420px, 100%); gap: 5px; padding: 38px; border: 1px solid #eee2d5; border-radius: 18px; background: rgba(255, 253, 250, .96); box-shadow: 0 22px 65px rgba(79, 51, 30, .11); }
+.login-brand-mark { display: grid; place-items: center; width: 58px; height: 58px; margin: 0 auto 8px; border-radius: 50%; background: #f5e8d9; font-size: 30px; }
+.login-card > .store-eyebrow { align-self: center; margin-bottom: 4px; }
+.login-card h1 { margin: 0 0 3px; color: #38281d; text-align: center; font: 600 29px/1.2 Georgia, 'Times New Roman', serif; }
+.login-intro { margin: 0 0 17px; color: #897968; text-align: center; font: 14px/1.5 'Segoe UI', sans-serif; }
+.login-card label { gap: 7px; margin: 0 0 8px; color: #786655; font: 12px 'Segoe UI', sans-serif; }
+.login-card input { min-height: 44px; padding: 10px 12px; border-color: #e8ded2; border-radius: 9px; }
+.login-card .btn { min-height: 46px; margin-top: 5px; border-radius: 9px; background: #a95f36; font-size: 14px; }
+.login-card .btn:hover:not(:disabled) { background: #874a2b; }
+.login-back { align-self: center; margin-top: 7px; color: #a95f36; font-size: 13px; }
+@media (max-width: 480px) { .login-page { padding: 18px; }.login-card { padding: 30px 24px; }.login-card h1 { font-size: 26px; } }
