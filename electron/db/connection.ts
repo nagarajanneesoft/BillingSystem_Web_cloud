@@ -95,9 +95,14 @@ async function migrateOrders(db: mysql.Pool) {
        AND REFERENCED_TABLE_NAME = 'customers'`,
   )
   if (constraints.length === 0) {
-    await db.query(
-      'ALTER TABLE orders ADD CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL',
-    )
+    try {
+      await db.query(
+        'ALTER TABLE orders ADD CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL',
+      )
+    } catch (error) {
+      // Some MySQL-compatible hosts (e.g. TiDB) report foreign keys differently; the key already exists from CREATE TABLE.
+      log.warn('Skipped adding fk_orders_customer', error)
+    }
   }
 }
 

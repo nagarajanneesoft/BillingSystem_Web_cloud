@@ -184,9 +184,13 @@ async function migrateOrders(db) {
        AND REFERENCED_TABLE_NAME = 'customers'`
   );
   if (constraints.length === 0) {
-    await db.query(
-      "ALTER TABLE orders ADD CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL"
-    );
+    try {
+      await db.query(
+        "ALTER TABLE orders ADD CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL"
+      );
+    } catch (error) {
+      log$2.warn("Skipped adding fk_orders_customer", error);
+    }
   }
 }
 async function seedDefaults(db) {
@@ -892,12 +896,30 @@ function ensureDatabase() {
   });
   return ready;
 }
+function describeDbError(error) {
+  const missing = ["MYSQL_HOST", "MYSQL_USER", "MYSQL_PASSWORD"].filter((key) => !process.env[key]);
+  if (missing.length) return `missing environment variable(s) ${missing.join(", ")} — add them in Vercel and Redeploy`;
+  const err = error;
+  const message = String(err?.message ?? error).slice(0, 200);
+  switch (err?.code) {
+    case "ENOTFOUND":
+      return `host "${process.env.MYSQL_HOST}" not found — check MYSQL_HOST`;
+    case "ETIMEDOUT":
+    case "ECONNREFUSED":
+      return `cannot reach ${process.env.MYSQL_HOST}:${process.env.MYSQL_PORT ?? 3306} — check MYSQL_HOST and MYSQL_PORT (TiDB uses 4000)`;
+    case "ER_ACCESS_DENIED_ERROR":
+      return "wrong user or password — check MYSQL_USER (with its prefix, e.g. 2abc.root) and MYSQL_PASSWORD";
+    default:
+      if (/insecure transport|SSL|TLS/i.test(message)) return `${message} — set MYSQL_SSL=true`;
+      return `${err?.code ?? "error"}: ${message}`;
+  }
+}
 async function handler(req, res) {
   try {
     await ensureDatabase();
   } catch (error) {
     log.error("Database connection failed", error);
-    sendJson(res, { ok: false, error: "Database connection failed. Check the MYSQL_* environment variables in Vercel." }, 500);
+    sendJson(res, { ok: false, error: `Database connection failed: ${describeDbError(error)}` }, 500);
     return;
   }
   await handleApi(req, res, async () => {
