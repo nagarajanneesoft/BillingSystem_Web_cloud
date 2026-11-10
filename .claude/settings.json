@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(npm run dev)",
+      "Bash(npm run typecheck)",
+      "Bash(npm test)",
+      "Bash(npm run test:*)",
+      "Bash(npm run build)",
+      "Bash(npx vitest run *)",
+      "Bash(npx tsc --noEmit)",
+      "Bash(node .claude/skills/code-review/scripts/check-sql.mjs*)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "mcp__mysql"
+    ],
+    "ask": [
+      "Bash(npm install *)",
+      "Bash(npm run dist)",
+      "Bash(git push *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*.local)",
+      "Bash(rm -rf *)",
+      "Bash(git push --force*)"
+    ]
+  },
+  "env": {
+    "LOG_LEVEL": "info"
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-files.mjs\""
+          }
+        ]
+      }
+    ]
+  },
+  "enabledMcpjsonServers": ["mysql"],
+  "extraKnownMarketplaces": {
+    "bakery-local": {
+      "source": { "source": "directory", "path": "./.claude/plugins" }
+    }
+  },
+  "enabledPlugins": {
+    "bakery-tools@bakery-local": true
+  }
+}

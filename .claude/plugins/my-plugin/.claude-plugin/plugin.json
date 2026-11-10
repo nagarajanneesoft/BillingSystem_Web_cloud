@@ -1,0 +1,6 @@
+{
+  "name": "bakery-tools",
+  "version": "1.0.0",
+  "description": "Bakery reporting helpers for Claude Code",
+  "author": { "name": "Bakery Billing team" }
+}

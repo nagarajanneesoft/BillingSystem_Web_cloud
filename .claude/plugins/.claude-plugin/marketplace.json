@@ -1,0 +1,11 @@
+{
+  "name": "bakery-local",
+  "owner": { "name": "Bakery Billing team" },
+  "plugins": [
+    {
+      "name": "bakery-tools",
+      "source": "./my-plugin",
+      "description": "Bakery reporting helpers: /daily-sales summary from MySQL"
+    }
+  ]
+}
