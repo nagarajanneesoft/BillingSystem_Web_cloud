@@ -583,10 +583,14 @@ function CustomerAuthModal({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loginMethod, setLoginMethod] = useState<"password" | "otp">("password");
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
+    if (mode === "login" && loginMethod === "otp") {
+      return setError("OTP sign-in is unavailable until an SMS provider is configured.");
+    }
     if (mode === "register") {
       const validation = validateCustomerRegistration({
         fullName,
@@ -638,6 +642,12 @@ function CustomerAuthModal({
         <p className="muted">
           Sign in to order delivery and follow your orders.
         </p>
+        {mode === "login" && (
+          <div className="customer-auth-methods" role="group" aria-label="Sign-in method">
+            <button type="button" aria-pressed={loginMethod === "password"} className={loginMethod === "password" ? "selected" : ""} onClick={() => { setLoginMethod("password"); setError(""); }}>Password</button>
+            <button type="button" aria-pressed={loginMethod === "otp"} className={loginMethod === "otp" ? "selected" : ""} onClick={() => { setLoginMethod("otp"); setError(""); }}>Mobile OTP</button>
+          </div>
+        )}
         {mode === "register" && (
           <label>
             Your name
@@ -663,19 +673,31 @@ function CustomerAuthModal({
             required
           />
         </label>
-        <label>
-          Password
-          <input
-            type="password"
-            autoComplete={
-              mode === "register" ? "new-password" : "current-password"
-            }
-            minLength={mode === "register" ? 8 : undefined}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
-        </label>
+        {(mode === "register" || loginMethod === "password") && (
+          <label>
+            Password
+            <input
+              type="password"
+              autoComplete={
+                mode === "register" ? "new-password" : "current-password"
+              }
+              minLength={mode === "register" ? 8 : undefined}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </label>
+        )}
+        {mode === "login" && loginMethod === "otp" && (
+          <div className="customer-otp-panel">
+            <label>
+              Verification code
+              <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="6-digit code" disabled />
+            </label>
+            <button type="button" className="store-place-order" disabled>Send OTP</button>
+            <p>Mobile OTP sign-in will be available after an SMS provider is configured.</p>
+          </div>
+        )}
         {mode === "register" && (
           <label>
             Confirm password
@@ -690,13 +712,15 @@ function CustomerAuthModal({
           </label>
         )}
         {error && <div className="alert">{error}</div>}
-        <button className="store-place-order" disabled={busy}>
-          {busy
-            ? "Please wait…"
-            : mode === "register"
-              ? "Create account"
-              : "Sign in"}
-        </button>
+        {!(mode === "login" && loginMethod === "otp") && (
+          <button className="store-place-order" disabled={busy}>
+            {busy
+              ? "Please wait…"
+              : mode === "register"
+                ? "Create account"
+                : "Sign in"}
+          </button>
+        )}
         <p className="customer-auth-switch">
           {mode === "register"
             ? "Already have an account?"

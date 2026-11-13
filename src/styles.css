@@ -266,6 +266,14 @@ textarea:focus { outline: 2px solid var(--primary-soft); border-color: var(--pri
 .customer-auth-modal label { color: #796957; font-size: 12px; }
 .customer-auth-modal .store-place-order { margin-top: 5px; }
 .customer-auth-close { position: absolute; top: 12px; right: 14px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: #f5eee7; color: #68452e; cursor: pointer; font-size: 22px; }
+
+.customer-auth-methods { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 0 16px; padding: 4px; border-radius: 9px; background: #f5eee7; }
+.customer-auth-methods button { min-height: 38px; border: 0; border-radius: 7px; background: transparent; color: #806b57; cursor: pointer; font: 600 12px 'Segoe UI', sans-serif; }
+.customer-auth-methods button.selected { background: #fffdfa; color: #8e512f; box-shadow: 0 1px 4px rgba(48, 30, 18, .12); }
+.customer-otp-panel { margin-top: 2px; }
+.customer-otp-panel > p { margin: 10px 0 2px; color: #897968; font: 12px/1.5 'Segoe UI', sans-serif; }
+.customer-otp-panel input:disabled { background: #f7f3ee; cursor: not-allowed; }
+.customer-otp-panel .store-place-order:disabled { opacity: .55; cursor: not-allowed; }
 .customer-auth-switch { margin: 15px 0 0 !important; color: #786655; text-align: center; font: 12px 'Segoe UI', sans-serif !important; }
 .store-signin-prompt { padding: 12px 0 2px; }.store-signin-prompt p { color: #897968; font: 12px/1.6 'Segoe UI', sans-serif; }
 .store-customer-greeting { display: flex; flex-direction: column; gap: 3px; margin: 5px 0 13px; padding: 10px 12px; border-radius: 8px; background: #f8f1e8; color: #65462f; font: 12px 'Segoe UI', sans-serif; }.store-customer-greeting span { color: #8b7967; font-size: 11px; }
