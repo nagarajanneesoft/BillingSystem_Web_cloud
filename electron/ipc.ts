@@ -1,8 +1,9 @@
 import { ipcMain } from 'electron'
 import type { Channel, Customer, IpcRequest, IpcResponse, IpcResult, User } from '../src/types'
-import { validateBillInput, validateCustomerLogin, validateCustomerRegistration, validateLogin, validateOrderInput, validateOrderStatus, validateProductInput } from '../src/utils/validators'
+import { validateBillInput, validateCustomerLogin, validateCustomerOtpSend, validateCustomerOtpVerify, validateCustomerRegistration, validateLogin, validateOrderInput, validateOrderStatus, validateProductInput } from '../src/utils/validators'
 import { createLogger } from '../src/utils/logger'
 import { getPool } from './db/connection'
+import { CustomerOtpError, loginCustomerWithOtp, requestCustomerOtp } from './customer-otp'
 import { verifyLogin } from './repositories/users'
 import * as customers from './repositories/customers'
 import * as products from './repositories/products'
@@ -33,7 +34,7 @@ function handle<C extends Channel>(channel: C, access: Access, fn: Handler<C>) {
       return { ok: true, data: await fn(payload, currentUser) }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      if (!(err instanceof UserError)) log.error(`${channel} failed`, err)
+      if (!(err instanceof UserError) && !(err instanceof CustomerOtpError)) log.error(`${channel} failed`, err)
       return { ok: false, error: message }
     }
   })
@@ -82,6 +83,19 @@ export function registerIpcHandlers() {
       if (!(err instanceof UserError)) log.error('customer:login failed', err)
       return { ok: false, error: message }
     }
+  })
+  handle('customer:otp:send', 'public', async ({ phone }) => {
+    assertValid(validateCustomerOtpSend({ phone }))
+    await requestCustomerOtp(getPool(), phone.trim())
+    return null
+  })
+  handle('customer:otp:verify', 'public', async ({ phone, otp }) => {
+    assertValid(validateCustomerOtpVerify({ phone, otp }))
+    const customer = await loginCustomerWithOtp(getPool(), phone.trim(), otp)
+    if (!customer) throw new UserError('Mobile number or verification code is incorrect')
+    currentCustomer = customer
+    currentUser = null
+    return customer
   })
   ipcMain.handle('customer:me', async () => ({ ok: true, data: currentCustomer }))
   ipcMain.handle('customer:logout', async () => {
@@ -141,6 +155,20 @@ export function registerIpcHandlers() {
       return await bills.createBill(getPool(), input, user!.id)
     } catch (err) {
       // Stock / availability problems are meant for the cashier to read.
+      if (err instanceof Error && /left of|not available/.test(err.message)) throw new UserError(err.message)
+      throw err
+    }
+  })
+  handle('bills:update', 'user', async (payload) => {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      throw new UserError('Invalid bill details')
+    }
+    const { id, input } = payload
+    if (!Number.isSafeInteger(id) || id <= 0) throw new UserError('Invalid record ID')
+    assertValid(validateBillInput(input))
+    try {
+      return await bills.updateBill(getPool(), id, input)
+    } catch (err) {
       if (err instanceof Error && /left of|not available/.test(err.message)) throw new UserError(err.message)
       throw err
     }

@@ -11,6 +11,8 @@ import {
 } from "../../utils/helpers";
 import {
   isValidPhone,
+  validateCustomerOtpSend,
+  validateCustomerOtpVerify,
   validateCustomerRegistration,
 } from "../../utils/validators";
 import { CustomerOrders } from "./CustomerOrders";
@@ -580,6 +582,8 @@ function CustomerAuthModal({
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -589,7 +593,18 @@ function CustomerAuthModal({
     event.preventDefault();
     setError("");
     if (mode === "login" && loginMethod === "otp") {
-      return setError("OTP sign-in is unavailable until an SMS provider is configured.");
+      const validation = validateCustomerOtpVerify({ phone, otp: otpCode });
+      if (!validation.valid) return setError(validation.errors.join(". "));
+      setBusy(true);
+      try {
+        const customer = await customerAuth.loginWithOtp(phone, otpCode);
+        onAuthenticated(customer);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not verify OTP");
+      } finally {
+        setBusy(false);
+      }
+      return;
     }
     if (mode === "register") {
       const validation = validateCustomerRegistration({
@@ -620,6 +635,23 @@ function CustomerAuthModal({
     }
   }
 
+  async function sendOtp() {
+    const validation = validateCustomerOtpSend({ phone });
+    if (!validation.valid) return setError(validation.errors.join(". "));
+    setError("");
+    setOtpSent(false);
+    setBusy(true);
+    try {
+      await customerAuth.requestOtp(phone);
+      setOtpSent(true);
+      setOtpCode("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send OTP");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div
       className="modal-backdrop"
@@ -644,8 +676,8 @@ function CustomerAuthModal({
         </p>
         {mode === "login" && (
           <div className="customer-auth-methods" role="group" aria-label="Sign-in method">
-            <button type="button" aria-pressed={loginMethod === "password"} className={loginMethod === "password" ? "selected" : ""} onClick={() => { setLoginMethod("password"); setError(""); }}>Password</button>
-            <button type="button" aria-pressed={loginMethod === "otp"} className={loginMethod === "otp" ? "selected" : ""} onClick={() => { setLoginMethod("otp"); setError(""); }}>Mobile OTP</button>
+            <button type="button" aria-pressed={loginMethod === "password"} className={loginMethod === "password" ? "selected" : ""} onClick={() => { setLoginMethod("password"); setError(""); setOtpSent(false); setOtpCode(""); }}>Password</button>
+            <button type="button" aria-pressed={loginMethod === "otp"} className={loginMethod === "otp" ? "selected" : ""} onClick={() => { setLoginMethod("otp"); setError(""); setOtpSent(false); setOtpCode(""); }}>Mobile OTP</button>
           </div>
         )}
         {mode === "register" && (
@@ -667,9 +699,11 @@ function CustomerAuthModal({
             inputMode="numeric"
             maxLength={10}
             value={phone}
-            onChange={(event) =>
-              setPhone(event.target.value.replace(/\D/g, "").slice(0, 10))
-            }
+            onChange={(event) => {
+              setPhone(event.target.value.replace(/\D/g, "").slice(0, 10));
+              setOtpSent(false);
+              setOtpCode("");
+            }}
             required
           />
         </label>
@@ -692,10 +726,29 @@ function CustomerAuthModal({
           <div className="customer-otp-panel">
             <label>
               Verification code
-              <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="6-digit code" disabled />
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="6-digit code"
+                value={otpCode}
+                onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                disabled={!otpSent || busy}
+                required
+              />
             </label>
-            <button type="button" className="store-place-order" disabled>Send OTP</button>
-            <p>Mobile OTP sign-in will be available after an SMS provider is configured.</p>
+            <button type="button" className="store-place-order" onClick={sendOtp} disabled={busy || !isValidPhone(phone)}>
+              {busy ? "Please wait…" : otpSent ? "Resend OTP" : "Send OTP"}
+            </button>
+            <p role="status" aria-live="polite">
+              {otpSent
+                ? "If an account exists for this number, an OTP was sent. Check your SMS."
+                : "We will send a 6-digit OTP to your registered mobile number."}
+            </p>
+            <button type="submit" className="store-place-order" disabled={busy || !otpSent || otpCode.length !== 6}>
+              {busy ? "Please wait…" : "Verify OTP & sign in"}
+            </button>
           </div>
         )}
         {mode === "register" && (

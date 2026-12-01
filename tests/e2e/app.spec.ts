@@ -111,7 +111,7 @@ test("customer accounts can track delivery while admin updates orders", async ()
   await expect(page.locator(".cart tbody tr")).toHaveCount(1);
 
   await page.evaluate(() => (window.print = () => {}));
-  await page.getByRole("button", { name: "Save & Print" }).click();
+  await page.getByRole("button", { name: "Print" }).click();
   await expect(page.locator(".receipt")).toContainText("BK-");
   await app.close();
 });

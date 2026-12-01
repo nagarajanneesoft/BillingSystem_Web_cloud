@@ -11,6 +11,8 @@ export const auth = {
 export const customerAuth = {
   register: (input: CustomerRegistration): Promise<Customer> => invoke('customer:register', input),
   login: (phone: string, password: string): Promise<Customer> => invoke('customer:login', { phone, password }),
+  requestOtp: (phone: string): Promise<null> => invoke('customer:otp:send', { phone }),
+  loginWithOtp: (phone: string, otp: string): Promise<Customer> => invoke('customer:otp:verify', { phone, otp }),
   logout: () => invoke('customer:logout'),
   currentCustomer: (): Promise<Customer | null> => invoke('customer:me'),
 }

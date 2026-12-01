@@ -39,6 +39,23 @@ export function validateCustomerLogin(input: { phone?: unknown; password?: unkno
   return result(errors)
 }
 
+export function validateCustomerOtpSend(input: { phone?: unknown } | null): ValidationResult {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return result(['Invalid sign-in details'])
+  if (typeof input.phone !== 'string' || !isValidPhone(input.phone))
+    return result(['Enter a valid 10-digit mobile number'])
+  return result([])
+}
+
+export function validateCustomerOtpVerify(input: { phone?: unknown; otp?: unknown } | null): ValidationResult {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return result(['Invalid sign-in details'])
+  const errors: string[] = []
+  if (typeof input.phone !== 'string' || !isValidPhone(input.phone))
+    errors.push('Enter a valid 10-digit mobile number')
+  if (typeof input.otp !== 'string' || !/^\d{6}$/.test(input.otp))
+    errors.push('Enter the 6-digit verification code')
+  return result(errors)
+}
+
 export function validateProductInput(input: Partial<ProductInput>): ValidationResult {
   const errors: string[] = []
   if (!input.name?.trim()) errors.push('Name is required')
@@ -72,12 +89,22 @@ export function validateOrderStatus(status: unknown): status is OrderStatus {
 }
 
 export function validateBillInput(input: Partial<CreateBillInput>): ValidationResult {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return result(['Invalid bill details'])
   const errors: string[] = []
   if (!Array.isArray(input.items) || input.items.length === 0) {
     errors.push('Add at least one item to the bill')
+  } else if (input.items.length > 50) {
+    errors.push('A bill can include at most 50 items')
   } else if (
     input.items.some(
-      (i) => !Number.isInteger(i.productId) || !Number.isInteger(i.quantity) || i.quantity <= 0,
+      (item) =>
+        !item ||
+        typeof item !== 'object' ||
+        Array.isArray(item) ||
+        !Number.isSafeInteger(item.productId) ||
+        item.productId <= 0 ||
+        !Number.isSafeInteger(item.quantity) ||
+        item.quantity <= 0,
     )
   ) {
     errors.push('Every item needs a valid product and a quantity of at least 1')
@@ -88,7 +115,9 @@ export function validateBillInput(input: Partial<CreateBillInput>): ValidationRe
     errors.push('Choose a payment mode')
   if (input.customerPhone && !isValidPhone(input.customerPhone))
     errors.push('Phone must be a 10-digit mobile number')
-  if (input.customerName && input.customerName.length > 100)
+  if (input.customerName !== undefined && input.customerName !== null && typeof input.customerName !== 'string')
+    errors.push('Customer name must be text')
+  else if (typeof input.customerName === 'string' && input.customerName.length > 100)
     errors.push('Customer name must be 100 characters or fewer')
   return result(errors)
 }

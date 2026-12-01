@@ -23,6 +23,7 @@ export const ordersDb = {
 
 export const billsDb = {
   create: (input: CreateBillInput) => invoke('bills:create', input),
+  update: (id: number, input: CreateBillInput) => invoke('bills:update', { id, input }),
   list: (filter: BillFilter = {}) => invoke('bills:list', filter),
   get: (id: number) => invoke('bills:get', { id }),
 }

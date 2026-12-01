@@ -6,6 +6,9 @@ interface CustomerRow extends RowDataPacket {
   id: number
   full_name: string
   phone: string
+}
+
+interface CustomerAuthRow extends CustomerRow {
   password_hash: string
 }
 
@@ -31,9 +34,20 @@ export async function registerCustomer(db: Pool, input: CustomerRegistration): P
 }
 
 export async function verifyCustomerLogin(db: Pool, phone: string, password: string): Promise<Customer | null> {
-  const [rows] = await db.query<CustomerRow[]>('SELECT * FROM customers WHERE phone = ?', [phone.trim()])
+  const [rows] = await db.query<CustomerAuthRow[]>(
+    'SELECT id, full_name, phone, password_hash FROM customers WHERE phone = ?',
+    [phone.trim()],
+  )
   const customer = rows[0]
   if (!customer || !(await bcrypt.compare(password, customer.password_hash))) return null
   return toCustomer(customer)
+}
+
+export async function findCustomerByPhone(db: Pool, phone: string): Promise<Customer | null> {
+  const [rows] = await db.query<CustomerRow[]>(
+    'SELECT id, full_name, phone FROM customers WHERE phone = ?',
+    [phone.trim()],
+  )
+  return rows[0] ? toCustomer(rows[0]) : null
 }
 

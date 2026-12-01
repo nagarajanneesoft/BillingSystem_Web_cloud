@@ -133,6 +133,8 @@ export interface IpcContract {
   'auth:me': { req: void; res: User | null }
   'customer:register': { req: CustomerRegistration; res: Customer }
   'customer:login': { req: { phone: string; password: string }; res: Customer }
+  'customer:otp:send': { req: { phone: string }; res: null }
+  'customer:otp:verify': { req: { phone: string; otp: string }; res: Customer }
   'customer:me': { req: void; res: Customer | null }
   'customer:logout': { req: void; res: null }
   'products:list': { req: { search?: string; includeInactive?: boolean }; res: Product[] }
@@ -145,6 +147,7 @@ export interface IpcContract {
   'orders:mine': { req: void; res: StoreOrder[] }
   'orders:update-status': { req: { id: number; status: OrderStatus }; res: StoreOrder }
   'bills:create': { req: CreateBillInput; res: Bill }
+  'bills:update': { req: { id: number; input: CreateBillInput }; res: Bill }
   'bills:list': { req: BillFilter; res: Bill[] }
   'bills:get': { req: { id: number }; res: Bill }
   'dashboard:stats': { req: void; res: DashboardStats }
@@ -161,6 +164,8 @@ export const CHANNELS = [
   'auth:me',
   'customer:register',
   'customer:login',
+  'customer:otp:send',
+  'customer:otp:verify',
   'customer:me',
   'customer:logout',
   'products:list',
@@ -173,6 +178,7 @@ export const CHANNELS = [
   'orders:mine',
   'orders:update-status',
   'bills:create',
+  'bills:update',
   'bills:list',
   'bills:get',
   'dashboard:stats',

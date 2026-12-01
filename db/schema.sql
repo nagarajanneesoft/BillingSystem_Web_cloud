@@ -67,6 +67,13 @@ CREATE TABLE IF NOT EXISTS customers (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 
+CREATE TABLE IF NOT EXISTS customer_otp_limits (
+    phone VARCHAR(15) PRIMARY KEY,
+    window_started_at TIMESTAMP NULL,
+    last_requested_at TIMESTAMP NULL,
+    request_count TINYINT UNSIGNED NOT NULL DEFAULT 0
+  );
+
 CREATE TABLE IF NOT EXISTS orders (
     id INT AUTO_INCREMENT PRIMARY KEY,
     order_no VARCHAR(30) NULL UNIQUE,

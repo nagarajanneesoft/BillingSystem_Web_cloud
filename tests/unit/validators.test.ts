@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isValidPhone, validateBillInput, validateCustomerLogin, validateCustomerRegistration, validateLogin, validateOrderInput, validateOrderStatus, validateProductInput } from '../../src/utils/validators'
+import { isValidPhone, validateBillInput, validateCustomerLogin, validateCustomerOtpSend, validateCustomerOtpVerify, validateCustomerRegistration, validateLogin, validateOrderInput, validateOrderStatus, validateProductInput } from '../../src/utils/validators'
 
 describe('validateLogin', () => {
   it('requires both fields', () => {
@@ -46,6 +46,18 @@ describe('validateBillInput', () => {
     expect(validateBillInput({ ...good, items: [] }).errors).toContain('Add at least one item to the bill')
   })
 
+  it('rejects malformed bill payloads and unsafe item IDs without throwing', () => {
+    expect(() => validateBillInput(null as never)).not.toThrow()
+    expect(validateBillInput(null as never).valid).toBe(false)
+    expect(validateBillInput({ ...good, items: [null as never] }).valid).toBe(false)
+    expect(validateBillInput({
+      ...good,
+      items: [{ productId: Number.MAX_SAFE_INTEGER + 1, quantity: 1 }],
+    }).valid).toBe(false)
+    expect(validateBillInput({ ...good, customerName: 42 as never }).valid).toBe(false)
+    expect(validateBillInput({ ...good, items: Array.from({ length: 51 }, () => good.items[0]) }).valid).toBe(false)
+  })
+
   it('rejects out-of-range percentages and bad quantities', () => {
     const r = validateBillInput({ ...good, discountPercent: 120, items: [{ productId: 1, quantity: 0 }] })
     expect(r.errors).toHaveLength(2)
@@ -75,6 +87,16 @@ describe('validateCustomerLogin', () => {
   it('validates mobile and password', () => {
     expect(validateCustomerLogin({ phone: '9876543210', password: 'secret' }).valid).toBe(true)
     expect(validateCustomerLogin(null).valid).toBe(false)
+  })
+})
+
+describe('customer OTP validation', () => {
+  it('requires an Indian mobile number and exactly six OTP digits', () => {
+    expect(validateCustomerOtpSend({ phone: '9876543210' }).valid).toBe(true)
+    expect(validateCustomerOtpSend({ phone: '1234567890' }).valid).toBe(false)
+    expect(validateCustomerOtpVerify({ phone: '9876543210', otp: '012345' }).valid).toBe(true)
+    expect(validateCustomerOtpVerify({ phone: '9876543210', otp: '12ab56' }).valid).toBe(false)
+    expect(validateCustomerOtpVerify({ phone: '9876543210', otp: '12345' }).valid).toBe(false)
   })
 })
 

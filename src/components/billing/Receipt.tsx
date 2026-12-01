@@ -5,11 +5,12 @@ import { formatCurrency, formatDateTime } from '../../utils/helpers'
 interface Props {
   bill: Bill
   onClose: () => void
+  onEdit?: () => void
   autoPrint?: boolean
 }
 
 /** Thermal-printer style receipt (80mm). Print CSS hides everything else. */
-export function Receipt({ bill, onClose, autoPrint }: Props) {
+export function Receipt({ bill, onClose, onEdit, autoPrint }: Props) {
   useEffect(() => {
     if (autoPrint) setTimeout(() => window.print(), 300)
   }, [autoPrint])
@@ -69,6 +70,11 @@ export function Receipt({ bill, onClose, autoPrint }: Props) {
           </p>
         </div>
         <div className="actions no-print">
+          {onEdit && (
+            <button className="btn ghost" onClick={onEdit}>
+              Edit bill
+            </button>
+          )}
           <button className="btn ghost" onClick={onClose}>
             Close
           </button>

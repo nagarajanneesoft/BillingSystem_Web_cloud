@@ -3,7 +3,7 @@ import type { Pool } from 'mysql2/promise'
 import { closeDatabase, configFromEnv, initDatabase } from '../../electron/db/connection'
 import { verifyLogin } from '../../electron/repositories/users'
 import { createProduct, getProduct } from '../../electron/repositories/products'
-import { createBill, listBills } from '../../electron/repositories/bills'
+import { createBill, getBill, listBills, updateBill } from '../../electron/repositories/bills'
 import { createOrder, listCustomerOrders, listOrders, updateOrderStatus } from '../../electron/repositories/orders'
 import { registerCustomer, verifyCustomerLogin } from '../../electron/repositories/customers'
 import { getDashboardStats } from '../../electron/repositories/dashboard'
@@ -42,6 +42,48 @@ describe.skipIf(!testDb)('bills repository (MySQL)', () => {
     expect(bill.total).toBe(56.7) // 60 - 6 + 2.70
     expect(bill.items).toHaveLength(1)
     expect((await getProduct(db, bun.id)).stock).toBe(7)
+  })
+
+  it('updates an existing bill and rolls stock changes back on failure', async () => {
+    const bun = await createProduct(db, { name: 'Edit Test Bun', category: 'Bread', price: 10, unit: 'pcs', stock: 5 })
+    const cake = await createProduct(db, { name: 'Edit Test Cake', category: 'Cakes', price: 20, unit: 'pcs', stock: 4 })
+    const bill = await createBill(
+      db,
+      { items: [{ productId: bun.id, quantity: 2 }], discountPercent: 0, taxPercent: 0, paymentMode: 'cash' },
+      cashierId,
+    )
+    await db.query('UPDATE products SET price = ? WHERE id = ?', [12, bun.id])
+
+    const updated = await updateBill(db, bill.id, {
+      customerName: 'Updated Customer',
+      items: [{ productId: bun.id, quantity: 3 }, { productId: cake.id, quantity: 1 }],
+      discountPercent: 0,
+      taxPercent: 0,
+      paymentMode: 'upi',
+    })
+    expect(updated.billNo).toBe(bill.billNo)
+    expect(updated.customerName).toBe('Updated Customer')
+    expect(updated.paymentMode).toBe('upi')
+    expect(updated.subtotal).toBe(50)
+    expect(updated.items?.map((item) => [item.productId, item.quantity, item.unitPrice])).toEqual([
+      [bun.id, 3, 10],
+      [cake.id, 1, 20],
+    ])
+    expect((await getProduct(db, bun.id)).stock).toBe(2)
+    expect((await getProduct(db, cake.id)).stock).toBe(3)
+
+    await expect(updateBill(db, bill.id, {
+      items: [{ productId: bun.id, quantity: 6 }],
+      discountPercent: 0,
+      taxPercent: 0,
+      paymentMode: 'cash',
+    })).rejects.toThrow(/Only 5 left/)
+    expect((await getBill(db, bill.id)).items?.map((item) => [item.productId, item.quantity])).toEqual([
+      [bun.id, 3],
+      [cake.id, 1],
+    ])
+    expect((await getProduct(db, bun.id)).stock).toBe(2)
+    expect((await getProduct(db, cake.id)).stock).toBe(3)
   })
 
   it('rejects a bill that exceeds stock and rolls back', async () => {

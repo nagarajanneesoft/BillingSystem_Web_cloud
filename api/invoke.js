@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { timingSafeEqual, createHmac, randomBytes } from "node:crypto";
 const ORDER = { debug: 10, info: 20, warn: 30, error: 40 };
 const minLevel = typeof process !== "undefined" && process.env?.LOG_LEVEL || "info";
-function log$3(level, scope, message, meta) {
+function log$4(level, scope, message, meta) {
   if (ORDER[level] < ORDER[minLevel]) return;
   const line = `${(/* @__PURE__ */ new Date()).toISOString()} [${level.toUpperCase()}] ${scope}: ${message}`;
   const fn = level === "debug" ? console.log : console[level];
@@ -11,10 +11,10 @@ function log$3(level, scope, message, meta) {
 }
 function createLogger(scope) {
   return {
-    debug: (msg, meta) => log$3("debug", scope, msg, meta),
-    info: (msg, meta) => log$3("info", scope, msg, meta),
-    warn: (msg, meta) => log$3("warn", scope, msg, meta),
-    error: (msg, meta) => log$3("error", scope, msg, meta)
+    debug: (msg, meta) => log$4("debug", scope, msg, meta),
+    info: (msg, meta) => log$4("info", scope, msg, meta),
+    warn: (msg, meta) => log$4("warn", scope, msg, meta),
+    error: (msg, meta) => log$4("error", scope, msg, meta)
   };
 }
 const SCHEMA_STATEMENTS = [
@@ -73,6 +73,12 @@ const SCHEMA_STATEMENTS = [
     password_hash VARCHAR(100) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
+  `CREATE TABLE IF NOT EXISTS customer_otp_limits (
+    phone VARCHAR(15) PRIMARY KEY,
+    window_started_at TIMESTAMP NULL,
+    last_requested_at TIMESTAMP NULL,
+    request_count TINYINT UNSIGNED NOT NULL DEFAULT 0
+  )`,
   `CREATE TABLE IF NOT EXISTS orders (
     id INT AUTO_INCREMENT PRIMARY KEY,
     order_no VARCHAR(30) NULL UNIQUE,
@@ -114,7 +120,7 @@ const SEED_PRODUCTS = [
   ["Butter Cookies", "Cookies", 120, "box", 25],
   ["Rusk", "Cookies", 80, "pack", 35]
 ];
-const log$2 = createLogger("db");
+const log$3 = createLogger("db");
 function configFromEnv(database = process.env.MYSQL_DATABASE ?? "bakery_billing") {
   return {
     host: process.env.MYSQL_HOST ?? "localhost",
@@ -136,7 +142,7 @@ async function initDatabase(config = configFromEnv()) {
   try {
     await bootstrap.query(`CREATE DATABASE IF NOT EXISTS \`${database}\``);
   } catch (error) {
-    log$2.warn(`Could not run CREATE DATABASE (continuing with existing "${database}")`, error);
+    log$3.warn(`Could not run CREATE DATABASE (continuing with existing "${database}")`, error);
   } finally {
     await bootstrap.end();
   }
@@ -150,7 +156,7 @@ async function initDatabase(config = configFromEnv()) {
   for (const sql of SCHEMA_STATEMENTS) await pool.query(sql);
   await migrateOrders(pool);
   await seedDefaults(pool);
-  log$2.info(`Connected to MySQL database "${database}"`);
+  log$3.info(`Connected to MySQL database "${database}"`);
   return pool;
 }
 async function migrateOrders(db) {
@@ -189,7 +195,7 @@ async function migrateOrders(db) {
         "ALTER TABLE orders ADD CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL"
       );
     } catch (error) {
-      log$2.warn("Skipped adding fk_orders_customer", error);
+      log$3.warn("Skipped adding fk_orders_customer", error);
     }
   }
 }
@@ -201,12 +207,12 @@ async function seedDefaults(db) {
       "INSERT INTO users (username, password_hash, full_name, role) VALUES (?, ?, ?, ?), (?, ?, ?, ?)",
       ["admin", hash, "Administrator", "admin", "cashier", await bcrypt.hash("cashier123", 10), "Counter Cashier", "cashier"]
     );
-    log$2.warn("Seeded default users admin/admin123 and cashier/cashier123 — change these passwords");
+    log$3.warn("Seeded default users admin/admin123 and cashier/cashier123 — change these passwords");
   }
   const [products] = await db.query("SELECT COUNT(*) AS n FROM products");
   if (products[0].n === 0) {
     await db.query("INSERT INTO products (name, category, price, unit, stock) VALUES ?", [SEED_PRODUCTS]);
-    log$2.info(`Seeded ${SEED_PRODUCTS.length} sample products`);
+    log$3.info(`Seeded ${SEED_PRODUCTS.length} sample products`);
   }
 }
 function getPool() {
@@ -219,6 +225,8 @@ const CHANNELS = [
   "auth:me",
   "customer:register",
   "customer:login",
+  "customer:otp:send",
+  "customer:otp:verify",
   "customer:me",
   "customer:logout",
   "products:list",
@@ -231,6 +239,7 @@ const CHANNELS = [
   "orders:mine",
   "orders:update-status",
   "bills:create",
+  "bills:update",
   "bills:list",
   "bills:get",
   "dashboard:stats"
@@ -264,6 +273,21 @@ function validateCustomerLogin(input) {
   if (typeof input.password !== "string" || !input.password) errors.push("Password is required");
   return result(errors);
 }
+function validateCustomerOtpSend(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return result(["Invalid sign-in details"]);
+  if (typeof input.phone !== "string" || !isValidPhone(input.phone))
+    return result(["Enter a valid 10-digit mobile number"]);
+  return result([]);
+}
+function validateCustomerOtpVerify(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return result(["Invalid sign-in details"]);
+  const errors = [];
+  if (typeof input.phone !== "string" || !isValidPhone(input.phone))
+    errors.push("Enter a valid 10-digit mobile number");
+  if (typeof input.otp !== "string" || !/^\d{6}$/.test(input.otp))
+    errors.push("Enter the 6-digit verification code");
+  return result(errors);
+}
 function validateProductInput(input) {
   const errors = [];
   if (!input.name?.trim()) errors.push("Name is required");
@@ -294,11 +318,14 @@ function validateOrderStatus(status) {
   return status === "pending" || status === "accepted" || status === "out_for_delivery" || status === "delivered";
 }
 function validateBillInput(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return result(["Invalid bill details"]);
   const errors = [];
   if (!Array.isArray(input.items) || input.items.length === 0) {
     errors.push("Add at least one item to the bill");
+  } else if (input.items.length > 50) {
+    errors.push("A bill can include at most 50 items");
   } else if (input.items.some(
-    (i) => !Number.isInteger(i.productId) || !Number.isInteger(i.quantity) || i.quantity <= 0
+    (item) => !item || typeof item !== "object" || Array.isArray(item) || !Number.isSafeInteger(item.productId) || item.productId <= 0 || !Number.isSafeInteger(item.quantity) || item.quantity <= 0
   )) {
     errors.push("Every item needs a valid product and a quantity of at least 1");
   }
@@ -308,7 +335,9 @@ function validateBillInput(input) {
     errors.push("Choose a payment mode");
   if (input.customerPhone && !isValidPhone(input.customerPhone))
     errors.push("Phone must be a 10-digit mobile number");
-  if (input.customerName && input.customerName.length > 100)
+  if (input.customerName !== void 0 && input.customerName !== null && typeof input.customerName !== "string")
+    errors.push("Customer name must be text");
+  else if (typeof input.customerName === "string" && input.customerName.length > 100)
     errors.push("Customer name must be 100 characters or fewer");
   return result(errors);
 }
@@ -333,12 +362,6 @@ function toDateKey(date = /* @__PURE__ */ new Date()) {
 function formatBillNo(id, date = /* @__PURE__ */ new Date()) {
   return `BK-${toDateKey(date)}-${String(id).padStart(5, "0")}`;
 }
-async function verifyLogin(db, username, password) {
-  const [rows] = await db.query("SELECT * FROM users WHERE username = ?", [username.trim()]);
-  const row = rows[0];
-  if (!row || !await bcrypt.compare(password, row.password_hash)) return null;
-  return { id: row.id, username: row.username, fullName: row.full_name, role: row.role };
-}
 const toCustomer = (row) => ({
   id: row.id,
   fullName: row.full_name,
@@ -359,10 +382,134 @@ async function registerCustomer(db, input) {
   }
 }
 async function verifyCustomerLogin(db, phone, password) {
-  const [rows] = await db.query("SELECT * FROM customers WHERE phone = ?", [phone.trim()]);
+  const [rows] = await db.query(
+    "SELECT id, full_name, phone, password_hash FROM customers WHERE phone = ?",
+    [phone.trim()]
+  );
   const customer = rows[0];
   if (!customer || !await bcrypt.compare(password, customer.password_hash)) return null;
   return toCustomer(customer);
+}
+async function findCustomerByPhone(db, phone) {
+  const [rows] = await db.query(
+    "SELECT id, full_name, phone FROM customers WHERE phone = ?",
+    [phone.trim()]
+  );
+  return rows[0] ? toCustomer(rows[0]) : null;
+}
+class Msg91ConfigurationError extends Error {
+}
+class Msg91RequestError extends Error {
+}
+function getConfig() {
+  const authKey = process.env.MSG91_AUTH_KEY?.trim();
+  const templateId = process.env.MSG91_OTP_TEMPLATE_ID?.trim();
+  if (!authKey || !templateId) {
+    throw new Msg91ConfigurationError(
+      "OTP SMS is not configured. Set MSG91_AUTH_KEY and MSG91_OTP_TEMPLATE_ID on the server."
+    );
+  }
+  return { authKey, templateId };
+}
+async function request(path, params, method, fetcher) {
+  const { authKey } = getConfig();
+  const endpoint = path ? `https://control.msg91.com/api/v5/otp/${path}` : "https://control.msg91.com/api/v5/otp";
+  let response;
+  try {
+    response = await fetcher(`${endpoint}?${params.toString()}`, {
+      method,
+      headers: { authkey: authKey, accept: "application/json" },
+      signal: AbortSignal.timeout(1e4)
+    });
+  } catch {
+    throw new Msg91RequestError("MSG91 request failed");
+  }
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Msg91RequestError("MSG91 returned an invalid response");
+  }
+  if (!response.ok || !body || typeof body !== "object" || Array.isArray(body)) {
+    throw new Msg91RequestError(`MSG91 request failed with status ${response.status}`);
+  }
+  return body;
+}
+async function sendOtp(phone, fetcher = fetch) {
+  const { templateId } = getConfig();
+  const params = new URLSearchParams({
+    template_id: templateId,
+    mobile: `91${phone}`,
+    otp_length: "6",
+    otp_expiry: "5"
+  });
+  const response = await request("", params, "POST", fetcher);
+  if (response.type !== "success") throw new Msg91RequestError("MSG91 rejected the OTP request");
+}
+async function verifyOtp(phone, otp, fetcher = fetch) {
+  const params = new URLSearchParams({ mobile: `91${phone}`, otp });
+  const response = await request("verify", params, "GET", fetcher);
+  return response.type === "success";
+}
+const log$2 = createLogger("customer-otp");
+class CustomerOtpError extends Error {
+}
+async function reserveOtpRequest(db, phone) {
+  await db.query("INSERT IGNORE INTO customer_otp_limits (phone) VALUES (?)", [phone]);
+  const [result2] = await db.query(
+    `UPDATE customer_otp_limits
+     SET request_count = IF(
+           window_started_at IS NULL OR window_started_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 HOUR),
+           1,
+           request_count + 1
+         ),
+         window_started_at = IF(
+           window_started_at IS NULL OR window_started_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 HOUR),
+           CURRENT_TIMESTAMP,
+           window_started_at
+         ),
+         last_requested_at = CURRENT_TIMESTAMP
+     WHERE phone = ?
+       AND (last_requested_at IS NULL OR last_requested_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 60 SECOND))
+       AND (
+         window_started_at IS NULL
+         OR window_started_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 HOUR)
+         OR request_count < 5
+       )`,
+    [phone]
+  );
+  if (result2.affectedRows !== 1) {
+    throw new CustomerOtpError("Please wait before requesting another OTP.");
+  }
+}
+async function requestCustomerOtp(db, phone) {
+  const customer = await findCustomerByPhone(db, phone);
+  if (!customer) return;
+  await reserveOtpRequest(db, phone);
+  try {
+    await sendOtp(phone);
+  } catch (error) {
+    if (error instanceof Msg91ConfigurationError) throw new CustomerOtpError(error.message);
+    log$2.error("MSG91 could not send a customer OTP", error);
+    throw new CustomerOtpError("Could not send OTP. Check the SMS provider settings and try again.");
+  }
+}
+async function loginCustomerWithOtp(db, phone, otp) {
+  const customer = await findCustomerByPhone(db, phone);
+  if (!customer) return null;
+  try {
+    return await verifyOtp(phone, otp) ? customer : null;
+  } catch (error) {
+    if (error instanceof Msg91ConfigurationError) throw new CustomerOtpError(error.message);
+    log$2.error("MSG91 could not verify a customer OTP", error);
+    throw new CustomerOtpError("Could not verify OTP. Check the SMS provider settings and try again.");
+  }
+}
+async function verifyLogin(db, username, password) {
+  const [rows] = await db.query("SELECT * FROM users WHERE username = ?", [username.trim()]);
+  const row = rows[0];
+  if (!row || !await bcrypt.compare(password, row.password_hash)) return null;
+  return { id: row.id, username: row.username, fullName: row.full_name, role: row.role };
 }
 const toProduct = (r) => ({
   id: r.id,
@@ -474,6 +621,97 @@ async function createBill(db, input, cashierId) {
     }
     await conn.commit();
     return getBill(db, billId);
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+async function updateBill(db, id, input) {
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [billRows] = await conn.query(
+      "SELECT id FROM bills WHERE id = ? FOR UPDATE",
+      [id]
+    );
+    if (!billRows[0]) throw new Error("Bill not found");
+    const [oldItems] = await conn.query(
+      "SELECT product_id, product_name, unit_price, quantity FROM bill_items WHERE bill_id = ? ORDER BY id",
+      [id]
+    );
+    const oldQuantities = /* @__PURE__ */ new Map();
+    const oldItemsByProduct = /* @__PURE__ */ new Map();
+    for (const item of oldItems) {
+      const productId = Number(item.product_id);
+      oldQuantities.set(productId, (oldQuantities.get(productId) ?? 0) + Number(item.quantity));
+      if (!oldItemsByProduct.has(productId)) {
+        oldItemsByProduct.set(productId, {
+          productName: item.product_name,
+          unitPrice: Number(item.unit_price)
+        });
+      }
+    }
+    const quantities = /* @__PURE__ */ new Map();
+    for (const item of input.items) {
+      quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
+    }
+    const ids = [.../* @__PURE__ */ new Set([...oldQuantities.keys(), ...quantities.keys()])].sort((a, b) => a - b);
+    const [products] = await conn.query(
+      "SELECT id, name, price, stock, is_active FROM products WHERE id IN (?) ORDER BY id FOR UPDATE",
+      [ids]
+    );
+    const productsById = new Map(products.map((product) => [Number(product.id), product]));
+    const lines = [...quantities].map(([productId, quantity]) => {
+      const product = productsById.get(productId);
+      if (!product) throw new Error(`Product #${productId} is not available`);
+      const oldQuantity = oldQuantities.get(productId) ?? 0;
+      if (!product.is_active && (oldQuantity === 0 || quantity > oldQuantity)) {
+        throw new Error(`Product #${productId} is not available`);
+      }
+      if (Number(product.stock) + oldQuantity < quantity) {
+        throw new Error(`Only ${Number(product.stock) + oldQuantity} left of ${product.name}`);
+      }
+      const oldItem = oldItemsByProduct.get(productId);
+      return {
+        productId,
+        productName: oldItem?.productName ?? product.name,
+        unitPrice: oldItem?.unitPrice ?? Number(product.price),
+        quantity
+      };
+    });
+    const totals = calculateBillTotals(lines, input.discountPercent, input.taxPercent);
+    await conn.query(
+      `UPDATE bills SET customer_name = ?, customer_phone = ?, subtotal = ?, discount_percent = ?,
+        discount_amount = ?, tax_percent = ?, tax_amount = ?, total = ?, payment_mode = ?
+       WHERE id = ?`,
+      [
+        input.customerName?.trim() || null,
+        input.customerPhone?.trim() || null,
+        totals.subtotal,
+        input.discountPercent,
+        totals.discountAmount,
+        input.taxPercent,
+        totals.taxAmount,
+        totals.total,
+        input.paymentMode,
+        id
+      ]
+    );
+    await conn.query("DELETE FROM bill_items WHERE bill_id = ?", [id]);
+    await conn.query(
+      "INSERT INTO bill_items (bill_id, product_id, product_name, unit_price, quantity, line_total) VALUES ?",
+      [lines.map((line) => [id, line.productId, line.productName, line.unitPrice, line.quantity, round2(line.unitPrice * line.quantity)])]
+    );
+    for (const productId of ids) {
+      const stockChange = (oldQuantities.get(productId) ?? 0) - (quantities.get(productId) ?? 0);
+      if (stockChange !== 0) {
+        await conn.query("UPDATE products SET stock = stock + ? WHERE id = ?", [stockChange, productId]);
+      }
+    }
+    await conn.commit();
+    return getBill(db, id);
   } catch (err) {
     await conn.rollback();
     throw err;
@@ -780,6 +1018,31 @@ async function dispatch(channel, payload, session, req, res) {
       setSession(req, res, { customer });
       return customer;
     }
+    case "customer:otp:send": {
+      const { phone } = payload;
+      assertValid(validateCustomerOtpSend({ phone }));
+      try {
+        await requestCustomerOtp(getPool(), phone.trim());
+      } catch (error) {
+        if (error instanceof CustomerOtpError) throw new RequestError(error.message);
+        throw error;
+      }
+      return null;
+    }
+    case "customer:otp:verify": {
+      const { phone, otp } = payload;
+      assertValid(validateCustomerOtpVerify({ phone, otp }));
+      let customer;
+      try {
+        customer = await loginCustomerWithOtp(getPool(), phone.trim(), otp);
+      } catch (error) {
+        if (error instanceof CustomerOtpError) throw new RequestError(error.message);
+        throw error;
+      }
+      if (!customer) throw new RequestError("Mobile number or verification code is incorrect");
+      setSession(req, res, { customer });
+      return customer;
+    }
     case "customer:me":
       return session.customer ?? null;
     case "customer:logout": {
@@ -836,6 +1099,21 @@ async function dispatch(channel, payload, session, req, res) {
       const input = payload;
       assertValid(validateBillInput(input));
       return createBill(getPool(), input, session.user.id);
+    }
+    case "bills:update": {
+      if (!session.user) throw new RequestError("Please sign in again");
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+        throw new RequestError("Invalid bill details");
+      }
+      const { id: id2, input } = payload;
+      assertId(id2);
+      assertValid(validateBillInput(input));
+      try {
+        return await updateBill(getPool(), id2, input);
+      } catch (err) {
+        if (err instanceof Error && /left of|not available/.test(err.message)) throw new RequestError(err.message);
+        throw err;
+      }
     }
     case "bills:list":
       if (!session.user) throw new RequestError("Please sign in again");

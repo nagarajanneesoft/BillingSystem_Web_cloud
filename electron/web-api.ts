@@ -1,10 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { CHANNELS, type Channel, type Customer, type IpcRequest, type User } from '../src/types'
-import { validateBillInput, validateCustomerLogin, validateCustomerRegistration, validateLogin, validateOrderInput, validateOrderStatus, validateProductInput } from '../src/utils/validators'
+import { validateBillInput, validateCustomerLogin, validateCustomerOtpSend, validateCustomerOtpVerify, validateCustomerRegistration, validateLogin, validateOrderInput, validateOrderStatus, validateProductInput } from '../src/utils/validators'
 import { createLogger } from '../src/utils/logger'
 import { DELIVERY_CHARGE } from '../src/utils/helpers'
 import { getPool } from './db/connection'
+import { CustomerOtpError, loginCustomerWithOtp, requestCustomerOtp } from './customer-otp'
 import { verifyLogin } from './repositories/users'
 import * as customers from './repositories/customers'
 import * as products from './repositories/products'
@@ -184,6 +185,31 @@ async function dispatch<C extends Channel>(
       setSession(req, res, { customer })
       return customer
     }
+    case 'customer:otp:send': {
+      const { phone } = payload as IpcRequest<'customer:otp:send'>
+      assertValid(validateCustomerOtpSend({ phone }))
+      try {
+        await requestCustomerOtp(getPool(), phone.trim())
+      } catch (error) {
+        if (error instanceof CustomerOtpError) throw new RequestError(error.message)
+        throw error
+      }
+      return null
+    }
+    case 'customer:otp:verify': {
+      const { phone, otp } = payload as IpcRequest<'customer:otp:verify'>
+      assertValid(validateCustomerOtpVerify({ phone, otp }))
+      let customer: Customer | null
+      try {
+        customer = await loginCustomerWithOtp(getPool(), phone.trim(), otp)
+      } catch (error) {
+        if (error instanceof CustomerOtpError) throw new RequestError(error.message)
+        throw error
+      }
+      if (!customer) throw new RequestError('Mobile number or verification code is incorrect')
+      setSession(req, res, { customer })
+      return customer
+    }
     case 'customer:me':
       return session.customer ?? null
     case 'customer:logout': {
@@ -240,6 +266,21 @@ async function dispatch<C extends Channel>(
       const input = payload as IpcRequest<'bills:create'>
       assertValid(validateBillInput(input))
       return bills.createBill(getPool(), input, session.user.id)
+    }
+    case 'bills:update': {
+      if (!session.user) throw new RequestError('Please sign in again')
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        throw new RequestError('Invalid bill details')
+      }
+      const { id, input } = payload as IpcRequest<'bills:update'>
+      assertId(id)
+      assertValid(validateBillInput(input))
+      try {
+        return await bills.updateBill(getPool(), id, input)
+      } catch (err) {
+        if (err instanceof Error && /left of|not available/.test(err.message)) throw new RequestError(err.message)
+        throw err
+      }
     }
     case 'bills:list':
       if (!session.user) throw new RequestError('Please sign in again')

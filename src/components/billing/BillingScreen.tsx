@@ -20,6 +20,7 @@ export function BillingScreen() {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [savedBill, setSavedBill] = useState<Bill | null>(null)
+  const [autoPrintSavedBill, setAutoPrintSavedBill] = useState(false)
 
   const loadProducts = useCallback(() => {
     productsDb.list().then(setProducts).catch((e) => setError(e.message))
@@ -61,7 +62,7 @@ export function BillingScreen() {
     setError('')
   }
 
-  async function save() {
+  async function save(printAfterSave: boolean) {
     const input = {
       customerName,
       customerPhone,
@@ -75,6 +76,7 @@ export function BillingScreen() {
     setSaving(true)
     try {
       setSavedBill(await billsDb.create(input))
+      setAutoPrintSavedBill(printAfterSave)
       reset()
       loadProducts()
     } catch (e) {
@@ -139,13 +141,25 @@ export function BillingScreen() {
           <button className="btn ghost" onClick={reset} disabled={saving || cart.length === 0}>
             Clear
           </button>
-          <button className="btn primary" onClick={save} disabled={saving || cart.length === 0}>
-            {saving ? 'Saving…' : 'Save & Print'}
+          <button className="btn ghost" onClick={() => save(false)} disabled={saving || cart.length === 0}>
+            Save
+          </button>
+          <button className="btn primary" onClick={() => save(true)} disabled={saving || cart.length === 0} title="Save bill and print">
+            {saving ? 'Saving…' : 'Print'}
           </button>
         </div>
       </section>
 
-      {savedBill && <Receipt bill={savedBill} onClose={() => setSavedBill(null)} autoPrint />}
+      {savedBill && (
+        <Receipt
+          bill={savedBill}
+          onClose={() => {
+            setSavedBill(null)
+            setAutoPrintSavedBill(false)
+          }}
+          autoPrint={autoPrintSavedBill}
+        />
+      )}
     </div>
   )
 }

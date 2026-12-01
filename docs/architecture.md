@@ -20,6 +20,8 @@ The project also provides an optional browser version for this computer. `npm ru
 
 In the browser version, `src/services/api.ts` sends typed requests to the local Node server instead of Electron IPC. The server uses the same repositories, validation, and MySQL database, and keeps browser staff/customer sessions in HttpOnly cookies. The frontend build is written to `dist-web`; the server bundle is written to `dist-server`, leaving Electron's `dist` output unchanged.
 
+Customer passwordless sign-in uses MSG91's OTP API in Electron, the local web server, and Vercel. Configure `MSG91_AUTH_KEY` and `MSG91_OTP_TEMPLATE_ID` in the local `.env` and as Vercel environment variables (Production and Preview as needed). The MSG91 template must contain its OTP variable; Indian SMS delivery also requires an approved sender ID and DLT template. MSG91 handles OTP validity; this app limits requests to one per minute and five per hour per registered mobile number.
+
 ## Why this shape
 
 - **The renderer never touches MySQL.** DB credentials and SQL live only in the main process; the renderer can call only the typed, preload-whitelisted channels. This is the standard Electron security model (context isolation, no Node in the renderer).
